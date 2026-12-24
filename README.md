@@ -32,7 +32,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Open [the dashboard](http://127.0.0.1:8000) and sign in as `admin` with the password you chose. Setup writes a private `.env` with a salted password hash, session secret, encryption key and unique archive password. It refuses to overwrite an existing file. Keep a separate, secure copy of these values.
+Open [the dashboard](http://127.0.0.1:8000) and sign in as `admin` (http://127.0.0.1:8000) with the password you chose. Setup writes a private `.env` with a salted password hash, session secret, encryption key and unique archive password. It refuses to overwrite an existing file. Keep a separate, secure copy of these values.
 
 **Try it without any external accounts.** In File Drop & Host, choose Archive Locally, select a small photo, add the tag `#travel` and submit. Follow the job in Live Job Queue. Search for `#travel` in Archive Browser and open the preview.
 

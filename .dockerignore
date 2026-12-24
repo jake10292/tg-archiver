@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!app/
+!app/*.py
+!app/providers/
+!app/providers/*.py
+!app/static/
+!app/static/*.html
+!app/static/*.css
+!app/static/*.js

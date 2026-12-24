@@ -1,0 +1,40 @@
+name: tg-archiver-public
+x-studio: &studio
+  build: .
+  image: tg-archiver-public:local
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 60s
+  volumes:
+    - studio-data:/data
+services:
+  dashboard:
+    <<: *studio
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+  share:
+    <<: *studio
+    command: ["python", "-m", "app.share_server"]
+    depends_on:
+      dashboard:
+        condition: service_healthy
+    environment:
+      DATA_DIR: /data
+      SHARE_HOST: 0.0.0.0
+      SHARE_PORT: 8001
+      PUBLIC_URL: ${PUBLIC_URL:-http://127.0.0.1:8001}
+    ports:
+      - "127.0.0.1:8001:8001"
+volumes:
+  studio-data:

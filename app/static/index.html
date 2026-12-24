@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en" data-ui-theme="graphite">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tg_archiver — Creator Archive &amp; Multi-Site Downloader</title>
+  <script>
+    // Resolve the palette before the stylesheet loads, independently of layout.
+    const archiveThemes = {
+      graphite: "Graphite", midnight: "Midnight", ember: "Ember",
+      sakura: "Sakura", fjord: "Fjord", daylight: "Daylight"
+    };
+    function validArchiveTheme(value) {
+      return Object.hasOwn(archiveThemes, value) ? value : "graphite";
+    }
+    try {
+      document.documentElement.dataset.uiTheme = validArchiveTheme(localStorage.getItem("tg_archiver_ui_theme"));
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/reading.css" />
+</head>
+<body data-ui-layout="studio">
+  <script>
+    try {
+      var savedLayout = localStorage.getItem("tg_archiver_ui_layout");
+      if (savedLayout === "classic" || savedLayout === "studio") {
+        document.body.dataset.uiLayout = savedLayout;
+      }
+      if (localStorage.getItem("tg_archiver_sidebar_collapsed") === "1") {
+        document.body.classList.add("sidebar-collapsed");
+      }
+    } catch (_) {}
+  </script>
+
+  <div class="app-shell" id="appShell">
+    <!-- Left Sidebar (Studio vertical sidebar/rail/drawer; Classic horizontal tab strip) -->
+    <aside class="app-sidebar" id="appSidebar" aria-label="Primary Sidebar">
+      <div class="sidebar-top">
+        <div class="brand sidebar-brand">
+          <span class="brand-logo" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 5h18v4H3zM5 9v11h14V9M9 13h6"/></svg></span>
+          <div class="brand-text-col">
+            <span class="brand-name">tg_archiver</span>
+            <span class="brand-tag">Media Studio</span>
+          </div>
+        </div>
+        <button class="sidebar-icon-btn sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Collapse or expand sidebar" aria-label="Toggle sidebar rail">◂</button>
+        <button class="sidebar-icon-btn sidebar-close-btn" id="sidebarCloseBtn" type="button" title="Close menu" aria-label="Close navigation menu">✕</button>
+      </div>
+
+      <input type="search" id="sourceSearch" placeholder="Find a source…" aria-label="Filter source tabs" aria-controls="navTabsBar" autocomplete="off">
+      <nav class="nav-tabs-bar" id="navTabsBar" aria-label="Main Navigation"></nav>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+    <!-- Top Utility Bar & Stats Telemetry -->
+    <header class="topbar" id="appTopbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <button class="btn btn-icon-only mobile-menu-btn" id="mobileSidebarBtn" type="button" aria-label="Open navigation menu" aria-expanded="false">☰</button>
+          <div class="brand classic-only-brand">
+            <span class="brand-logo" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 5h18v4H3zM5 9v11h14V9M9 13h6"/></svg></span>
+            <div>
+              <h1>tg_archiver</h1>
+              <p class="subtitle">Creator Archive Search, Multi-Site Downloader &amp; Job Queue</p>
+            </div>
+          </div>
+          <div class="studio-view-heading">
+            <h1 class="active-view-title" id="activeViewTitle">Archive Browser</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="disk-area" id="diskArea">
+            <button type="button" class="disk-pill-btn" id="diskPillBtn" aria-expanded="false" aria-haspopup="true" title="Server Disk Space Guard (15 GB minimum)">
+              <span class="disk-dot" id="diskDot"></span>
+              <span id="diskPillText">Disk: —</span>
+            </button>
+            <div class="disk-widget" id="diskWidget" title="Shared Server Disk Space Guard (15 GB minimum)">
+              <div class="disk-row">
+                <span class="disk-label field-label-row">
+                  Server Disk
+                  <button type="button" class="help-tip" aria-label="Help: Server Disk" data-help-title="Server Free Space" data-help="Shows how much free space is left on your server. Downloads automatically pause if free space drops below 15 GB so the server doesn't fill up.">?</button>
+                </span>
+                <span class="disk-value" id="diskText">Loading...</span>
+              </div>
+              <div class="disk-bar-track">
+                <div class="disk-bar-fill" id="diskBar" style="width: 0%"></div>
+              </div>
+              <div class="disk-guard-note" id="diskGuardNote">Guard: 15 GB min free</div>
+            </div>
+          </div>
+
+          <span class="stat-pill ws-pill topbar-ws-pill" id="wsStatusPill" title="Live WebSocket updates">WS: Connecting...</span>
+
+          <div class="segmented layout-switcher" id="layoutModeSeg" role="group" aria-label="UI Layout Mode">
+            <button type="button" class="active" data-layout="studio" title="Media-forward left sidebar Studio layout">Studio</button>
+            <button type="button" data-layout="classic" title="Horizontal navigation and catalog rows">Classic</button>
+          </div>
+
+          <button class="btn btn-icon-only mobile-more-btn" id="mobileHeaderMoreBtn" type="button" aria-label="More actions" aria-expanded="false" title="Tools &amp; Maintenance">⋯</button>
+
+          <div class="header-actions" id="headerActionsCluster">
+            <button class="btn theme-trigger" id="themeBtn" type="button" aria-haspopup="dialog" aria-controls="themeDialog" aria-label="Choose color theme" title="Choose color theme">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M12 3a9 9 0 1 0 0 18c2 0 2.6-1.6 1.8-3.1C13 16.3 14 15 15.7 15H18c2.1 0 3-1.4 3-3.3C21 6.7 17 3 12 3Z"/>
+                <g fill="currentColor" stroke="none"><circle cx="7.1" cy="11.8" r="1.4"/><circle cx="10" cy="7.9" r="1.4"/><circle cx="15" cy="8.3" r="1.4"/></g>
+              </svg>
+              <span>Theme</span>
+            </button>
+            <button class="btn btn-primary" id="copyPwdBtn" type="button" title="Copy the password to unzip archived .7z files">
+              🔑 Copy 7z Password
+            </button>
+            <button type="button" class="help-tip" aria-label="Help: Copy 7z Password" data-help-title="Archive Unzip Password" data-help="Copies the password you need to unzip your archived .7z files after downloading them from Telegram.">?</button>
+            <div class="dropdown-wrap" id="maintenanceDropdownWrap">
+              <button class="btn btn-secondary" id="maintenanceMenuBtn" type="button" aria-expanded="false" aria-haspopup="true">
+                🛠 Maintenance ▾
+              </button>
+              <div class="dropdown-menu" id="maintenanceMenu" role="menu" hidden>
+                <button class="dropdown-item" id="storageHealthBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🩺 Storage &amp; Health...</span>
+                  <span class="dropdown-item-desc">Inspect SQLite, disk, thumbnails &amp; safely clean orphaned temp dirs</span>
+                </button>
+                <button class="dropdown-item" id="backupDbBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">💾 Backup Index DB to Telegram</span>
+                  <span class="dropdown-item-desc">Verifies &amp; encrypts archiver.db (.7z) and uploads it to your backup channel</span>
+                </button>
+                <button class="dropdown-item" id="backfillDryBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🔍 Backfill Dry-Run</span>
+                  <span class="dropdown-item-desc">Previews missing 'Open in Telegram' links without changing anything</span>
+                </button>
+                <button class="dropdown-item" id="backfillLiveBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🔗 Sync Links</span>
+                  <span class="dropdown-item-desc">Checks your Telegram backup channel and fixes missing 'Open in Telegram' links</span>
+                </button>
+                <button class="dropdown-item" id="backfillThumbsBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🖼️ Backfill Thumbnails</span>
+                  <span class="dropdown-item-desc">Fetches lightweight preview thumbnails for older Telegram posts (no .7z downloads)</span>
+                  <span class="dropdown-item-meta" id="backfillThumbsStats"></span>
+                </button>
+                <button class="dropdown-item" id="openAliasManagerMenuBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">⇄ Manage Creator Aliases...</span>
+                  <span class="dropdown-item-desc">Merge name variants (e.g. initials and full names) across existing &amp; future sets</span>
+                </button>
+                <button class="dropdown-item" id="normalizeCreatorsBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">✨ Clean Up Creator Tags</span>
+                  <span class="dropdown-item-desc">Fixes generic category tags and groups unnamed sets using smart rules &amp; AI</span>
+                </button>
+                <button class="dropdown-item" id="openMirrorModalBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🪞 Second Backup Channel (Mirror)...</span>
+                  <span class="dropdown-item-desc" id="mirrorCoverageMenuMeta">Configure automatic forward-to-mirror backup (0 / 0 volumes)</span>
+                </button>
+                <button class="dropdown-item" id="mirrorBackfillMenuBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🪞 Mirror Existing Archives</span>
+                  <span class="dropdown-item-desc">Forwards un-mirrored .7z volumes to your mirror channel in polite batches</span>
+                </button>
+                <button class="dropdown-item" id="exportCsvBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">📄 Export CSV</span>
+                  <span class="dropdown-item-desc">Saves a spreadsheet backup of your whole archive list on the server</span>
+                </button>
+                <button class="dropdown-item" id="restartServerBtn" type="button" role="menuitem">
+                  <span class="dropdown-item-title">🔄 Restart Server</span>
+                  <span class="dropdown-item-desc">Restarts the app cleanly so queued jobs resume fresh</span>
+                </button>
+                <a class="dropdown-item" href="/logout" role="menuitem" style="text-decoration:none;">
+                  <span class="dropdown-item-title">🚪 Log Out</span>
+                  <span class="dropdown-item-desc">Sign out of your dashboard session</span>
+                </a>
+              </div>
+            </div>
+            <button class="btn btn-ghost" id="openAiSettingsBtn" type="button" title="Pick your AI provider and API key">
+              ⚙ AI Settings
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-strip" id="statsStrip">
+        <span class="stat-pill" id="statGrouped">Grouped Sets: —</span>
+        <span class="stat-pill" id="statParts">Archive Rows: —</span>
+        <span class="stat-pill" id="statBatches">Batches: —</span>
+        <span class="stat-pill" id="statLinked">Linked Volumes: —</span>
+        <button type="button" class="stat-pill stat-pill-btn" id="statTgStored" title="Loading Telegram archive storage breakdown...">TG Stored: —</button>
+        <span class="stat-pill" id="statCheckpoint">Last Msg ID: —</span>
+        <button type="button" class="help-tip" aria-label="Help: Live Status" data-help-title="Live Page Updates" data-help="Green WS indicator means the page updates itself live while downloads run—no need to hit refresh.">?</button>
+      </div>
+    </header>
+
+    <main class="container" id="appMain">
+      <div class="server-restart-banner" id="serverRestartBanner" role="status" hidden>
+        <span class="restart-banner-text" id="serverRestartText">🔄 Restarting server... waiting for it to come back online.</span>
+      </div>
+
+      <!-- Tab 1: Archive Browser -->
+      <section id="view-archive" class="tab-view active">
+        <section class="search-panel">
+          <div class="search-main-row">
+            <div class="search-input-wrap">
+              <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></span>
+              <input
+                type="search"
+                id="searchInput"
+                placeholder="Search names, #tags, codes or captions…  /" aria-label="Search archive"
+                autocomplete="off"
+              />
+              <button class="clear-btn" id="clearSearchBtn" type="button" title="Clear search">✕</button>
+            </div>
+            <button type="button" class="help-tip" aria-label="Help: Archive Search" data-help-title="Searching Your Archive" data-help="Search by creator name, #tag, reference code, filename, or post caption. Press / anytime to jump here.">?</button>
+            <button class="btn btn-secondary" id="filtersToggleBtn" type="button" aria-expanded="false">🎛 Filters</button>
+            <label class="sort-select-wrap" for="archiveSortSelect">
+              <span class="sort-label">Sort</span>
+              <select id="archiveSortSelect" aria-label="Sort archive sets">
+                <option value="recently_added" selected>Recently Added</option>
+                <option value="recently_favorited">Recently Favorited</option>
+                <option value="post_date_desc">Post Date (Newest)</option>
+                <option value="post_date_asc">Post Date (Oldest)</option>
+                <option value="batch_desc">Batch # (Newest)</option>
+                <option value="most_files">Most Files</option>
+                <option value="largest_size">Largest Size</option>
+                <option value="random">Random / Shuffle</option>
+              </select>
+            </label>
+            <button class="btn btn-secondary" id="reshuffleBtn" type="button" hidden title="Generate a new deterministic random shuffle">🎲 Re-shuffle</button>
+            <label class="sort-select-wrap" for="archiveChannelSelect">
+              <span class="sort-label">Channel</span>
+              <select id="archiveChannelSelect" aria-label="Filter by Telegram channel">
+                <option value="">All Channels</option>
+              </select>
+            </label>
+            <button class="btn btn-ghost" id="resetFiltersBtn" type="button">Reset All</button>
+          </div>
+
+          <div class="archive-curation-row">
+            <div class="curation-left">
+              <button type="button" class="btn btn-xs btn-secondary curation-pill" id="favoritesOnlyBtn" aria-pressed="false" title="Show only starred favorite sets">
+                ☆ Favorites <span class="pill-count" id="favoritesCountBadge">0</span>
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary curation-pill" id="uncategorizedOnlyBtn" aria-pressed="false" title="Show only Uncategorized sets">
+                Uncategorized <span class="pill-count" id="uncategorizedFilterCountBadge">0</span>
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary curation-pill" id="groupedToggleBtn" aria-pressed="false" title="Combine multi-part sets sharing the same group key into one card">
+                Group Parts
+              </button>
+              <div class="segmented" id="mediaTypeSeg" role="group" aria-label="Filter by media type">
+                <button type="button" class="active" data-media="">All</button>
+                <button type="button" data-media="image">🖼️ Photos</button>
+                <button type="button" data-media="video">🎬 Videos</button>
+              </div>
+              <button type="button" class="btn btn-xs btn-secondary curation-pill" id="tagsDirectoryBtn" title="Browse &amp; search all Tags, Creators, Sources &amp; Aliases">
+                🏷️ Tags &amp; Creators
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary curation-pill" id="openAiOrganizerBtn" title="Batch-organize Uncategorized sets using low-cost text-only AI with dry-run review">
+                ✨ AI Clean Up <span class="pill-count" id="uncategorizedCountBadge">0</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="active-filters-pills" id="activeFiltersPills" hidden></div>
+
+          <div id="archiveFilterDrawer" class="filter-drawer" hidden>
+            <div class="filter-grid">
+              <label class="field">
+                <span class="field-label-row">
+                  Creator
+                  <button type="button" class="help-tip" aria-label="Help: Creator Filter" data-help="Show only sets from a specific creator. You can also click any creator badge on a card.">?</button>
+                </span>
+                <input type="text" id="filterCreator" placeholder="e.g. #River or Alex" />
+              </label>
+              <label class="field">
+                <span class="field-label-row">
+                  Tag
+                  <button type="button" class="help-tip" aria-label="Help: Tag Filter" data-help="Show only sets that include this #tag (like #travel or #gallery).">?</button>
+                </span>
+                <input type="text" id="filterTag" placeholder="e.g. #travel or #gallery" />
+              </label>
+              <label class="field">
+                <span>Source</span>
+                <select id="filterSource">
+                  <option value="">All Sources</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Batch #</span>
+                <input type="number" id="filterBatch" min="1" placeholder="e.g. 47" />
+              </label>
+              <label class="field">
+                <span>Date From</span>
+                <input type="date" id="filterDateFrom" />
+              </label>
+              <label class="field">
+                <span>Date To</span>
+                <input type="date" id="filterDateTo" />
+              </label>
+            </div>
+
+            <div class="chips-section" id="chipsSection">
+              <div class="chips-group">
+                <span class="chips-label">Top Creators:</span>
+                <div class="chips-list" id="creatorChips"></div>
+              </div>
+              <div class="chips-group">
+                <span class="chips-label">Popular Tags:</span>
+                <div class="chips-list" id="tagChips"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="results-bar">
+          <div class="results-summary" id="resultsSummary">Loading archive...</div>
+          <div class="curation-right">
+            <div class="segmented density-seg" id="gridDensitySeg" role="group" aria-label="Grid card density">
+              <button type="button" data-density="compact" title="Compact gallery grid">Compact</button>
+              <button type="button" class="active" data-density="comfortable" title="Balanced gallery grid">Comfortable</button>
+              <button type="button" data-density="large" title="Large gallery cards">Large</button>
+            </div>
+            <button type="button" class="btn btn-xs btn-secondary curation-pill" id="bulkSelectToggleBtn" aria-pressed="false" title="Select multiple sets for batch favorite/tag editing">
+              ☑ Select
+            </button>
+          </div>
+          <div class="pagination-controls" id="paginationTop"></div>
+        </section>
+
+        <section class="cards-grid" id="cardsContainer" data-density="comfortable"></section>
+
+        <section class="results-bar bottom-bar">
+          <div class="results-summary" id="resultsSummaryBottom"></div>
+          <div class="pagination-controls" id="paginationBottom"></div>
+        </section>
+      </section>
+
+      <!-- Tab 2: Live Job Queue -->
+      <section id="view-jobs" class="tab-view">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="heading-with-help">
+              ⚡ Live Job Queue
+              <button type="button" class="help-tip" aria-label="Help: Live Job Queue" data-help-title="Dual-Lane Download & Upload Queue" data-help="Telegram syncs run one at a time in TG Lane. With Parallel External Lane enabled, non-Telegram jobs (MEGA, MediaFire, etc.) download & pack concurrently while Telegram uploads serialize safely.">?</button>
+            </h2>
+            <p class="subtitle">Watch downloads, zipping, and serialized Telegram uploads across both lanes in real time</p>
+          </div>
+          <div class="header-actions">
+            <label class="parallel-lane-toggle" title="Allow non-Telegram jobs to download &amp; pack concurrently alongside an active Telegram channel sync">
+              <input type="checkbox" id="parallelExternalLaneToggle" checked />
+              <span>⚡ Parallel External Lane</span>
+            </label>
+            <div class="segmented" id="jobStatusFilterSeg" aria-label="Filter jobs by status">
+              <button type="button" class="active" data-filter="all">All</button>
+              <button type="button" data-filter="active">Active</button>
+              <button type="button" data-filter="finished">Finished</button>
+            </div>
+            <button class="btn btn-primary" id="copyLatestLinkBtn" type="button" disabled>
+              🔗 Copy Latest Uploaded Link
+            </button>
+            <button class="btn btn-secondary" id="refreshJobsBtn" type="button">↻ Refresh</button>
+          </div>
+        </div>
+        <div class="queue-workspace">
+          <aside class="queue-monitor" aria-label="Queue overview">
+            <div class="queue-lanes" role="group" aria-label="Filter jobs by lane">
+              <button type="button" data-job-lane="telegram" aria-pressed="false" aria-controls="jobsListContainer">
+                <strong>Telegram</strong><span></span><small></small>
+              </button>
+              <button type="button" data-job-lane="external" aria-pressed="false" aria-controls="jobsListContainer">
+                <strong>External</strong><span></span><small></small>
+              </button>
+            </div>
+            <div class="live-traffic-card" id="liveTrafficCard">
+              <div class="traffic-head">
+                <div class="traffic-status-group">
+                  <span class="traffic-status-badge is-idle" id="trafficStatusBadge">
+                    <span class="traffic-dot"></span>
+                    <span id="trafficStatusText">Idle</span>
+                  </span>
+                  <span class="subtitle mono" id="trafficMetaLabel">Waiting for sampler...</span>
+                </div>
+                <div class="traffic-readouts">
+                  <span class="traffic-metric rx" title="Live server download throughput">
+                    ↓ <strong id="trafficRxVal">0.00</strong> <span class="unit">MB/s</span>
+                  </span>
+                  <span class="traffic-metric tx" title="Live server upload throughput">
+                    ↑ <strong id="trafficTxVal">0.00</strong> <span class="unit">MB/s</span>
+                  </span>
+                </div>
+              </div>
+              <div class="traffic-chart-wrap">
+                <svg id="trafficSparklineSvg" class="traffic-sparkline-svg" viewBox="0 0 600 88" preserveAspectRatio="none" aria-label="Live network download and upload graph"></svg>
+                <span class="traffic-scale-max mono" id="trafficScaleMax">Peak 1.0 MB/s</span>
+              </div>
+            </div>
+          </aside>
+          <div id="jobsListContainer" class="jobs-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2.5: File Drop & Media Host -->
+      <section id="view-drop" class="tab-view">
+        <div class="provider-grid">
+          <div class="provider-card">
+            <div class="panel-header-row">
+              <div>
+                <h2>📤 File Drop &amp; Upload</h2>
+                <p class="subtitle">Upload large archives, videos, or whole folders straight from your PC or phone</p>
+              </div>
+            </div>
+
+            <div class="drop-zone" id="dropZone" tabindex="0">
+              <div class="drop-zone-icon">📁</div>
+              <div class="drop-zone-title">Drag &amp; drop files or folders here</div>
+              <div class="drop-zone-sub">Supports .zip, .rar, .7z, videos, images, and nested folders</div>
+              <div class="header-actions" style="justify-content:center; margin-top:12px;">
+                <label class="btn btn-secondary">
+                  📄 Choose Files
+                  <input type="file" id="dropFilesInput" multiple hidden />
+                </label>
+                <label class="btn btn-secondary">
+                  📂 Choose Folder
+                  <input type="file" id="dropFolderInput" webkitdirectory directory multiple hidden />
+                </label>
+              </div>
+            </div>
+
+            <div id="dropSelectionInfo" class="drop-selection" hidden></div>
+
+            <div class="toggle-bar" style="margin-top:12px;">
+              <div>
+                <div class="chips-label field-label-row" style="padding:0 0 4px;">
+                  Upload Mode
+                  <button type="button" class="help-tip" aria-label="Help: Upload Mode" data-help-title="Where Your Files Go" data-help="Hold on Server keeps files temporarily so you can download on phone/PC or share Discord links. Pack .7z → Telegram zips with a password, uploads to Telegram, and clears them off the server. Archive Locally saves permanently on your server and adds to your Archive Browser.">?</button>
+                </div>
+                <div class="segmented" id="dropModeSeg">
+                  <button type="button" class="active" data-mode="host">🌐 Hold on Server (Cross-Download &amp; Share)</button>
+                  <button type="button" data-mode="telegram">📦 Pack .7z → Telegram</button>
+                  <button type="button" data-mode="local">💾 Archive Locally</button>
+                  <button type="button" data-mode="bulk">📁 Bulk Folder → Telegram</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="bulkOptions" hidden>
+              <p>Keep this tab open. While a batch uploads to Telegram, your PC sends the next batch if disk space allows. To resume, reselect the unchanged folder and start again. Original tags are retained.</p>
+              <button type="button" class="btn btn-secondary" id="chooseCompleteFolder" hidden>Choose folder including empty folders</button>
+              <p class="subtitle">Drag the folder here to include empty directories. The regular folder input sends files only. Extract all batches into the same location.</p>
+              <details open>
+                <summary>Saved folder inventories</summary>
+                <div id="bulkHistory"></div>
+              </details>
+            </div>
+
+            <div id="dropHostOptions" class="params-grid">
+              <label class="field">
+                <span class="field-label-row">
+                  Visibility
+                  <button type="button" class="help-tip" aria-label="Help: File Visibility" data-help="Private = only you can see it on this dashboard. Public = creates a shareable public link that embeds in Discord.">?</button>
+                </span>
+                <select id="dropVisibility">
+                  <option value="private">🔒 Private (PC ↔ Phone Dashboard Only)</option>
+                  <option value="public">🌍 Public (Discord Embed &amp; Share Links)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label-row">
+                  Auto-Expiry
+                  <button type="button" class="help-tip" aria-label="Help: Auto-Expiry" data-help="Automatically removes temporary files after the time you pick so your server stays tidy.">?</button>
+                </span>
+                <select id="dropExpiry">
+                  <option value="24h">24 Hours</option>
+                  <option value="7d" selected>7 Days (Default)</option>
+                  <option value="14d">14 Days</option>
+                  <option value="never">Never</option>
+                </select>
+              </label>
+              <label class="field full-span">
+                <span>Bundle / Set Name (Optional for folders/multi-file)</span>
+                <input type="text" id="dropBundleName" placeholder="e.g. my_photography_pack" />
+              </label>
+            </div>
+
+            <div id="dropArchiveOptions" class="params-grid" hidden>
+              <label class="field">
+                <span class="field-label-row">
+                  Creator Name (Optional)
+                  <button type="button" class="help-tip" aria-label="Help: Creator Name" data-help="Adds this creator name to your Archive Browser and Telegram caption so it's easy to search later.">?</button>
+                </span>
+                <input type="text" id="dropCreator" placeholder="#Creator" />
+              </label>
+              <label class="field">
+                <span>Tags (Optional)</span>
+                <input type="text" id="dropTags" placeholder="#photography #photo" />
+              </label>
+              <label class="field full-span">
+                <span>Caption / Folder Name (Optional)</span>
+                <input type="text" id="dropCaption" placeholder="Set description or archive label" />
+              </label>
+            </div>
+
+            <div id="dropProgressWrap" class="drop-progress-wrap" hidden>
+              <div class="disk-row">
+                <span id="dropProgressText">Uploading...</span>
+                <span id="dropProgressSpeed">0 MB/s</span>
+              </div>
+              <div class="disk-bar-track">
+                <div class="disk-bar-fill" id="dropProgressBar" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div class="header-actions" style="margin-top:14px;">
+              <button type="button" class="btn btn-primary" id="startUploadBtn" disabled>⬆ Start Upload</button>
+              <button type="button" class="btn btn-danger" id="cancelUploadBtn" hidden>✕ Cancel Upload</button>
+              <button type="button" class="btn btn-ghost" id="clearUploadSelectionBtn" hidden>Clear</button>
+            </div>
+          </div>
+
+          <div class="provider-card">
+            <div class="panel-header-row">
+              <div>
+                <h2>🗄️ Stored File Vault</h2>
+                <p class="subtitle">Temporary files held on your server for PC/phone download &amp; Discord embeds</p>
+              </div>
+              <div class="header-actions">
+                <button type="button" class="btn btn-xs btn-secondary" id="purgeExpiredBtn">🧹 Purge Expired Now</button>
+                <button type="button" class="btn btn-xs" id="refreshVaultBtn">↻ Refresh</button>
+              </div>
+            </div>
+
+            <div class="disk-widget" style="margin-bottom:12px;">
+              <div class="disk-row">
+                <span class="disk-label field-label-row">
+                  Hosted Vault Quota
+                  <button type="button" class="help-tip" aria-label="Help: Hosted Vault Quota" data-help="Tracks how much of your 15 GB temporary hosting space is in use so temporary files don't fill up the server.">?</button>
+                </span>
+                <span class="disk-value" id="vaultQuotaText">0 MB / 15 GB</span>
+              </div>
+              <div class="disk-bar-track">
+                <div class="disk-bar-fill" id="vaultQuotaBar" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div class="search-input-wrap" style="margin-bottom:12px;">
+              <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></span>
+              <input type="search" id="vaultSearchInput" placeholder="Filter hosted files by name, short ID, or type..." />
+            </div>
+
+            <div id="vaultListContainer" class="vault-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2.7: AI Importer -->
+      <section id="view-ai" class="tab-view">
+        <div class="provider-grid">
+          <div class="provider-card">
+            <div class="panel-header-row">
+              <div>
+                <h2>✨ AI Scraper &amp; Importer</h2>
+                <p class="subtitle">Pull creator sets, photos, and videos from any website link using your AI</p>
+              </div>
+              <div class="header-actions">
+                <button type="button" class="btn btn-xs btn-secondary" id="aiTabOrganizerBtn">✨ AI Clean Up Uncategorized...</button>
+                <button type="button" class="btn btn-xs btn-secondary" id="aiTabSettingsBtn">⚙ AI Settings</button>
+              </div>
+            </div>
+
+            <form id="aiAnalyzeForm" class="modal-form">
+              <label class="field">
+                <span class="field-label-row">
+                  Target URL(s) (one per line) *
+                  <button type="button" class="help-tip" aria-label="Help: AI Target URLs" data-help="Paste one or more webpage links. You'll get a preview of the found photos and videos before anything downloads.">?</button>
+                </span>
+                <textarea id="aiUrlsInput" required placeholder="https://example.org/example-set/&#10;https://example.com/gallery/123"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label-row">
+                  Natural-Language Instructions (Optional)
+                  <button type="button" class="help-tip" aria-label="Help: AI Instructions" data-help="Optional note telling the AI what to grab or skip (for example: 'full-res photos only, skip banners').">?</button>
+                </span>
+                <textarea id="aiPromptInput" placeholder="Find all high-resolution images and videos of [name], skip ads and thumbnails"></textarea>
+              </label>
+              <div class="params-grid">
+                <label class="field">
+                  <span class="field-label-row">
+                    Site Auth / Cookies Context
+                    <button type="button" class="help-tip" aria-label="Help: AI Site Context" data-help="Uses the cookies or login details you saved in that website's tab so logged-in pages load properly.">?</button>
+                  </span>
+                  <select id="aiSiteContextSelect">
+                    <option value="auto">Auto-detect by Domain</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label-row">
+                    Fetch Strategy
+                    <button type="button" class="help-tip" aria-label="Help: Fetch Strategy" data-help="Auto tries the fast method first and switches to a full browser automatically if a site needs it. Leave on Auto unless a site fails to load.">?</button>
+                  </span>
+                  <select id="aiFetchStrategy">
+                    <option value="auto">Auto (Fast → Full Browser)</option>
+                    <option value="httpx">Fast Mode Only</option>
+                    <option value="playwright">Full Browser (JS-Heavy Sites)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label-row">
+                    Browse / Crawl Mode
+                    <button type="button" class="help-tip" aria-label="Help: Browse / Crawl Mode" data-help="Single Page checks only the pasted URL. Follow Pagination clicks confirmations, Load More, and Next pages. Explore Site also visits linked gallery pages.">?</button>
+                  </span>
+                  <select id="aiCrawlMode">
+                    <option value="single">Single Page</option>
+                    <option value="pagination" selected>Follow Pagination &amp; Load More</option>
+                    <option value="explore">Explore Site / Linked Galleries</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label-row">
+                    Max Pages / Steps
+                    <button type="button" class="help-tip" aria-label="Help: Max Pages / Steps" data-help="Maximum page loads or interactive clicks allowed per target URL (1–25).">?</button>
+                  </span>
+                  <input type="number" id="aiMaxSteps" min="1" max="25" value="5" />
+                </label>
+              </div>
+              <div class="field field-checkbox" style="padding-top:4px;">
+                <input type="checkbox" id="aiForceFresh" />
+                <label for="aiForceFresh" class="field-label-row" style="cursor:pointer;">
+                  <span>Force fresh AI parse (ignore saved shortcut)</span>
+                  <button type="button" class="help-tip" aria-label="Help: Force Fresh Parse" data-help="Makes the AI re-read the page from scratch instead of reusing a saved shortcut (uses AI credits).">?</button>
+                </label>
+              </div>
+              <div class="header-actions" style="margin-top:6px;">
+                <button type="submit" class="btn btn-primary" id="aiAnalyzeBtn">🔍 Analyze &amp; Preview</button>
+              </div>
+            </form>
+
+            <div id="aiPreviewContainer" style="margin-top:16px;"></div>
+          </div>
+
+          <div class="provider-card">
+            <div class="panel-header-row">
+              <div>
+                <h2 class="heading-with-help">
+                  📚 Saved Website Shortcuts
+                  <button type="button" class="help-tip" aria-label="Help: Saved Website Shortcuts" data-help-title="Free Repeat Downloads" data-help="Remembers how a website is laid out so future links from the same site download for free without using AI credits.">?</button>
+                </h2>
+                <p class="subtitle">Saved site layouts reused automatically so repeat links don't spend AI credits</p>
+              </div>
+              <button type="button" class="btn btn-xs" id="refreshRecipesBtn">↻ Refresh</button>
+            </div>
+            <div id="recipesListContainer" class="vault-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-reading" class="tab-view" aria-label="Reading tracker">
+        <header class="rt-head">
+          <div><h2>My reading list</h2><p id="rtSummary" aria-live="polite">Loading titles…</p></div>
+          <div class="rt-actions">
+            <a class="btn" href="/api/reading/export" download>Export JSON</a>
+            <button class="btn" id="rtImport">Import list</button>
+            <button class="btn btn-primary" id="rtAdd">+ Add title</button>
+          </div>
+        </header>
+        <div id="rtShelves" role="group" aria-label="Reading status"></div>
+        <div class="rt-tools">
+          <input id="rtSearch" aria-label="Search reading list" type="search" maxlength="256" placeholder="Search titles, authors, tags or notes…" />
+          <select id="rtSort" aria-label="Sort reading list">
+            <option value="recent">Recently updated</option>
+            <option value="last_read">Last read</option>
+            <option value="title">Title A–Z</option>
+            <option value="rating">Highest rated</option>
+            <option value="chapter">Most progress</option>
+            <option value="unread">Most chapters left</option>
+          </select>
+          <label class="rt-check"><input id="rtBehind" type="checkbox" /> Chapters left</label>
+          <button id="rtReset" class="btn">Reset</button>
+        </div>
+        <div class="rt-catalog">
+          <select id="rtPublication" aria-label="Publication status">
+            <option value="">All publication statuses</option>
+            <option>Ongoing</option><option>Completed</option><option>Hiatus</option>
+            <option>Cancelled</option><option>Unknown</option><option value="review">Needs review</option>
+          </select>
+          <label class="rt-check"><input type="checkbox" id="rtDaily" /> Daily checks</label>
+          <span>Cover and series lookups send titles to <a href="https://www.mangaupdates.com/" target="_blank" rel="noreferrer">MangaUpdates</a>. Reported chapters may lag.</span>
+          <span id="rtCoverStatus" role="status"></span>
+        </div>
+        <div id="rtList"></div>
+        <footer id="rtPager" hidden>
+          <button class="btn" id="rtPrev">Previous</button>
+          <span id="rtPage"></span>
+          <button class="btn" id="rtNext">Next</button>
+        </footer>
+
+        <dialog id="rtSeries" aria-labelledby="rtSeriesHeading">
+          <header><h2 id="rtSeriesHeading">Series details</h2><button class="btn" data-close aria-label="Close series details">✕</button></header>
+          <div class="rt-import-body">
+            <div class="rt-main">
+              <div id="rtCoverPreview"></div>
+              <div class="rt-info"><h3 id="rtBookName"></h3><div id="rtMatch"></div></div>
+            </div>
+            <p>Publication data comes from MangaUpdates. Checking a series leaves your reading status and chapter untouched.</p>
+            <div class="rt-actions">
+              <button class="btn btn-primary" id="rtRefresh">Check now</button>
+              <button class="btn" id="rtUnlink">Unlink &amp; stop checks</button>
+            </div>
+            <form id="rtLookup">
+              <label for="rtQuery">Find a different match</label>
+              <div class="rt-actions">
+                <input id="rtQuery" type="search" required maxlength="512" placeholder="Title or alternate spelling" />
+                <button class="btn">Search</button>
+              </div>
+            </form>
+            <p class="rt-error" role="alert"></p>
+            <div id="rtChoices" aria-live="polite"></div>
+          </div>
+        </dialog>
+
+        <dialog id="rtEditor" aria-labelledby="rtHeading">
+          <form id="rtForm">
+            <header><h2 id="rtHeading">Add title</h2><button class="btn" type="button" data-close aria-label="Close editor">✕</button></header>
+            <div class="rt-fields">
+              <label class="rt-wide">Title<input name="title" required maxlength="512" autofocus /></label>
+              <label>Status<select name="status"></select></label>
+              <label>Rating / 10<input name="rating" type="number" min="0" max="10" step="any" placeholder="Unrated" /></label>
+              <label>Chapter read<input name="chapter" required type="number" min="0" max="10000000" step="any" value="0" /></label>
+              <label>Local latest chapter<input name="latest" type="number" min="0.001" max="10000000" step="any" placeholder="Unknown" /></label>
+              <label>Last read<input name="last_read" type="date" /></label>
+              <label>Author<input name="author" maxlength="512" /></label>
+              <label class="rt-wide">Reading link<input name="url" type="url" maxlength="2048" placeholder="https://…" /></label>
+              <label class="rt-wide">Tags<input name="tags" maxlength="4096" placeholder="Fantasy, romance, …" /></label>
+              <label class="rt-wide">Other titles<input name="aliases" maxlength="8192" /></label>
+              <label class="rt-wide">Notes<textarea name="notes" maxlength="8192" rows="3" placeholder="Where did you leave off?"></textarea></label>
+            </div>
+            <p class="rt-error" role="alert"></p>
+            <footer>
+              <button class="btn btn-danger" id="rtDelete" type="button">Remove</button>
+              <button class="btn" type="button" data-close>Cancel</button>
+              <button class="btn btn-primary" id="rtSave">Save title</button>
+            </footer>
+          </form>
+        </dialog>
+
+        <dialog id="rtImporter" aria-labelledby="rtImportHeading">
+          <header><h2 id="rtImportHeading">Import reading list</h2><button class="btn" data-close aria-label="Close import">✕</button></header>
+          <div class="rt-import-body">
+            <p>Choose a Tachimanga backup (.tmb, up to 64 MiB) or a UTF-8 list (.csv, .tsv, .json or .txt, up to 16 MiB). AI preview also accepts unfamiliar text files and small .xlsx exports.</p>
+            <details><summary>File formats and matching</summary>
+              <p>Tachimanga imports library titles only. Recognized category names set the status. Otherwise, reading activity means Reading. Progress uses the highest chapter marked read, or the count for unnumbered chapters.</p>
+              <p>Use a Comick export or a spreadsheet with a title column. Optional columns include status, chapter, latest, rating, author, tags, aliases, notes, url and last_read (YYYY-MM-DD). JSON accepts an array of entries or titles. TXT takes one title per line.</p>
+              <p>Titles match regardless of case and extra spacing. Repeated titles in a file combine into one entry with the furthest progress.</p>
+            </details>
+            <input id="rtFile" aria-label="Reading list file" type="file" />
+            <div id="rtAiHelp" hidden>
+              <p>Send text to <b id="rtAiProvider"></b> for conversion. Supports UTF-8, UTF-16 or Excel (.xlsx, sheet 1 cell values only). File and extracted text limit of 128 KiB each. Remove private data first. Provider fees may apply.</p>
+              <button class="btn" id="rtAiPreview">Preview with AI</button>
+            </div>
+            <p id="rtReport" role="status"></p>
+            <div id="rtReview" hidden>
+              <div id="rtSample"></div>
+              <button class="btn" id="rtMore" hidden>Show more titles</button>
+              <label class="rt-check"><input type="checkbox" id="rtMerge" /> Update matching titles</label>
+              <p>Off keeps existing entries unchanged. On fills empty fields, advances progress and keeps the newest reading date. Waiting titles move to Reading if progress increases.</p>
+            </div>
+          </div>
+          <p class="rt-error" role="alert"></p>
+          <footer>
+            <button class="btn" data-close>Cancel</button>
+            <button class="btn btn-primary" id="rtConfirm" disabled>Import titles</button>
+          </footer>
+        </dialog>
+      </section>
+
+      <!-- Tab 3+: Dynamic Site Provider Tab View -->
+      <section id="view-provider" class="tab-view">
+        <div id="providerViewContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Floating Bottom Bulk Action Bar -->
+  <div class="bulk-action-bar" id="bulkActionBar" aria-label="Archive selection" hidden>
+    <div class="bulk-bar-summary" aria-live="polite">
+      <span class="bulk-count" id="bulkSelectedCount">0 selected</span>
+      <strong id="bulkStorage"></strong>
+      <span id="bulkTotals"></span>
+    </div>
+    <div class="bulk-bar-left">
+      <button type="button" class="btn btn-xs btn-secondary" id="bulkSelectAllBtn" title="Replace selection with all matching cards across every page">Select all results</button>
+      <button type="button" class="btn btn-xs btn-ghost" id="bulkSelectPageBtn">Select Page</button>
+      <button type="button" class="btn btn-xs btn-ghost" id="bulkClearSelectionBtn">Clear</button>
+      <button type="button" class="btn btn-xs btn-ghost" id="bulkDoneBtn">Done</button>
+    </div>
+    <div class="bulk-bar-actions">
+      <button type="button" class="btn btn-xs btn-secondary" id="bulkFavBtn">★ Favorite</button>
+      <button type="button" class="btn btn-xs btn-secondary" id="bulkUnfavBtn">☆ Unfavorite</button>
+      <button type="button" class="btn btn-xs btn-secondary" id="bulkEditBtn">✎ Edit Metadata / Tags</button>
+      <button type="button" class="btn btn-xs btn-secondary" id="bulkAiCleanBtn">✨ AI Organize</button>
+      <button type="button" class="btn btn-xs btn-primary" id="bulkCopyLinksBtn">📋 Copy Links</button>
+    </div>
+    <small id="bulkScope">Storage counts each whole archive volume once. Favorites, edits and AI apply to entire groups.</small>
+  </div>
+
+  <!-- Modal: Inline Edit Archive Set Metadata -->
+  <div class="modal-backdrop" id="editSetModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editSetModalTitle">
+      <div class="modal-header">
+        <h3 id="editSetModalTitle">✎ Edit Set Metadata</h3>
+        <button class="clear-btn static-x" id="closeEditSetModalBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="editSetForm" class="modal-form">
+        <div class="subtitle" id="editSetGroupSubtitle">Applies cleanly to all batches &amp; parts in this grouped set.</div>
+        <label class="field">
+          <span>Creator / Category Name</span>
+          <input type="text" id="editSetCreator" list="canonicalCreatorsDatalist" placeholder="e.g. #Alex (leave empty for Uncategorized)" />
+        </label>
+        <label class="field field-checkbox" id="editSetSaveAliasWrap" hidden>
+          <input type="checkbox" id="editSetSaveAliasChk" />
+          <span id="editSetSaveAliasLabel">Save previous name as alias → canonical</span>
+        </label>
+        <label class="field">
+          <span>Caption / Title</span>
+          <textarea id="editSetCaption" rows="3" placeholder="Set description or title..."></textarea>
+        </label>
+        <label class="field">
+          <span>Hashtags (#tag1 #tag2)</span>
+          <input type="text" id="editSetTags" placeholder="#photography #art #video" />
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="cancelEditSetModalBtn" type="button">Cancel</button>
+          <button class="btn btn-primary" id="saveEditSetBtn" type="submit">💾 Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Bulk Edit Archive Sets -->
+  <div class="modal-backdrop" id="bulkEditModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bulkEditModalTitle">
+      <div class="modal-header">
+        <h3 id="bulkEditModalTitle">✎ Batch Edit Selected Sets</h3>
+        <button class="clear-btn static-x" id="closeBulkEditModalBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="bulkEditForm" class="modal-form">
+        <div class="subtitle" id="bulkEditSubtitle">Leave any field blank to keep existing values unchanged.</div>
+        <label class="field">
+          <span>Set Creator / Category (Optional)</span>
+          <input type="text" id="bulkEditCreator" placeholder="e.g. #CreatorName (leave blank to keep)" />
+        </label>
+        <label class="field">
+          <span>Add #Tags to Existing Tags (Optional)</span>
+          <input type="text" id="bulkEditAddTags" placeholder="#favorites #4k" />
+        </label>
+        <label class="field">
+          <span>Replace All #Tags With (Optional)</span>
+          <input type="text" id="bulkEditReplaceTags" placeholder="Leave blank unless replacing existing tags" />
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="cancelBulkEditModalBtn" type="button">Cancel</button>
+          <button class="btn btn-primary" id="saveBulkEditBtn" type="submit">💾 Apply Batch Edit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tags & Creators Directory -->
+  <div class="modal-backdrop" id="directoryModal" hidden>
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="directoryModalTitle">
+      <div class="modal-header">
+        <h3 id="directoryModalTitle">🏷️ Tags &amp; Creators Directory</h3>
+        <button class="clear-btn static-x" id="closeDirectoryModalBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="search-input-wrap">
+          <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></span>
+          <input type="search" id="directorySearchInput" placeholder="Filter creators, tags, or sources..." autocomplete="off" />
+        </div>
+        <div class="segmented" id="directoryKindSeg" role="group" aria-label="Directory category">
+          <button type="button" class="active" data-kind="creators">Creators</button>
+          <button type="button" data-kind="tags">Tags</button>
+          <button type="button" data-kind="sources">Sources &amp; Channels</button>
+          <button type="button" data-kind="aliases">⇄ Aliases</button>
+        </div>
+        <div id="directoryAliasPanel" class="alias-manager-panel" hidden>
+          <form id="aliasCreateForm" class="alias-create-form">
+            <input type="text" id="aliasInput" placeholder="Alias (e.g. river or #RiverPhoto)" required />
+            <span class="alias-arrow">→</span>
+            <input type="text" id="aliasCanonicalInput" list="canonicalCreatorsDatalist" placeholder="Canonical (#RiverStudio)" required />
+            <button type="submit" class="btn btn-xs btn-primary" id="addAliasBtn">+ Save Alias</button>
+          </form>
+          <div class="alias-sweep-row">
+            <span class="subtitle" id="aliasCountSummary">Aliases apply automatically to future syncs &amp; edits.</span>
+            <button type="button" class="btn btn-xs btn-secondary" id="applyAliasesBtn">✨ Apply Aliases to Existing Archive</button>
+          </div>
+        </div>
+        <div class="directory-list" id="directoryListContainer"></div>
+        <datalist id="canonicalCreatorsDatalist"></datalist>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: AI Clean Up Uncategorized Organizer -->
+  <div class="modal-backdrop" id="aiOrganizerModal" hidden>
+    <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="aiOrganizerModalTitle">
+      <div class="modal-header">
+        <h3 id="aiOrganizerModalTitle">✨ AI Clean Up Uncategorized (Text-Only Batched)</h3>
+        <button class="clear-btn static-x" id="closeAiOrganizerBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="org-config-grid">
+          <label class="field">
+            <span>Scope</span>
+            <select id="aiOrgScopeSelect">
+              <option value="uncategorized">All Uncategorized Sets</option>
+              <option value="current_filters">Uncategorized in Active Filter (Source/Channel)</option>
+              <option value="selected" hidden>Selected Sets</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Batch Limit</span>
+            <select id="aiOrgLimitSelect">
+              <option value="40" selected>40 sets (1 batch)</option>
+              <option value="120">120 sets (3 batches)</option>
+              <option value="400">400 sets (10 batches)</option>
+              <option value="0">All matching sets</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Sets / API Call</span>
+            <select id="aiOrgBatchSizeSelect">
+              <option value="35">35 sets</option>
+              <option value="40" selected>40 sets</option>
+              <option value="50">50 sets</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="inline-alert info" id="aiOrgEstimateBox">Calculating matching sets &amp; token estimate...</div>
+
+        <div class="org-controls-row">
+          <div class="header-actions">
+            <button type="button" class="btn btn-primary" id="aiOrgStartBtn">🔍 Run Dry-Run Preview</button>
+            <button type="button" class="btn btn-secondary" id="aiOrgPauseBtn" hidden>⏸ Pause</button>
+            <button type="button" class="btn btn-secondary" id="aiOrgResumeBtn" hidden>▶ Resume</button>
+            <button type="button" class="btn btn-danger" id="aiOrgStopBtn" hidden>⏹ Stop &amp; Review</button>
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" id="aiOrgUndoLastBtn" hidden>↩ Undo Last Cleanup Batch</button>
+        </div>
+
+        <div class="org-progress-wrap" id="aiOrgProgressWrap" hidden>
+          <div class="progress-meta-row">
+            <span id="aiOrgProgressText">Analyzing batches...</span>
+            <span class="mono" id="aiOrgUsageLive">0 tokens · $0.00</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" id="aiOrgProgressBar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="org-review-toolbar" id="aiOrgReviewToolbar" hidden>
+          <div class="header-actions">
+            <button type="button" class="btn btn-xs btn-secondary" id="aiOrgSelectHighBtn">High Confidence Only</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="aiOrgSelectSuggestedBtn">Suggested Changes</button>
+            <button type="button" class="btn btn-xs btn-ghost" id="aiOrgSelectAllBtn">All</button>
+            <button type="button" class="btn btn-xs btn-ghost" id="aiOrgSelectNoneBtn">None</button>
+          </div>
+          <div class="header-actions">
+            <label class="field-checkbox-inline">
+              <input type="checkbox" id="aiOrgShowUnchangedChk" />
+              <span>Show unchanged</span>
+            </label>
+            <span class="badge" id="aiOrgActualUsageBadge">0 tokens</span>
+          </div>
+        </div>
+
+        <div class="org-review-list" id="aiOrgReviewList">
+          <div class="subtitle">Review proposed changes here before anything touches your database.</div>
+        </div>
+      </div>
+      <div class="modal-actions org-footer-actions">
+        <span class="subtitle" id="aiOrgSelectedSummary">0 set(s) approved</span>
+        <div class="header-actions">
+          <button type="button" class="btn btn-ghost" id="cancelAiOrganizerBtn">Close</button>
+          <button type="button" class="btn btn-primary" id="aiOrgCommitBtn" disabled>💾 Apply Approved Changes (0)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: One-Time AI Channel Rule Generator & Editor -->
+  <div class="modal-backdrop" id="channelRulesModal" hidden>
+    <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="channelRulesModalTitle">
+      <div class="modal-header">
+        <h3 id="channelRulesModalTitle">✨ Channel Parsing Rules &amp; Live Preview</h3>
+        <button class="clear-btn static-x" id="closeChannelRulesBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-form">
+        <div class="panel-header-row" style="margin-bottom:4px;">
+          <div class="subtitle" id="channelRulesSubtitle">Channel ID —</div>
+          <label class="field-checkbox-inline">
+            <input type="checkbox" id="crEnabledChk" />
+            <span>Enable local parsing rules on sync</span>
+          </label>
+        </div>
+
+        <div class="cr-top-bar">
+          <label class="field" style="min-width:190px;">
+            <span>Sample Source</span>
+            <select id="crSampleSourceSelect">
+              <option value="auto" selected>Auto (Archived → Telegram)</option>
+              <option value="archive">Archived Posts Only ($0)</option>
+              <option value="telegram">Live Telegram Fetch (Text-Only)</option>
+            </select>
+          </label>
+          <div class="header-actions" style="align-self:flex-end;">
+            <button type="button" class="btn btn-xs btn-secondary" id="crLoadSamplesBtn">↻ Load Samples</button>
+            <button type="button" class="btn btn-xs btn-primary" id="crAiProposeBtn">✨ Propose Rules with AI (1 Call)</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="crTestLiveBtn">🧪 Test Rules Live ($0)</button>
+          </div>
+        </div>
+
+        <div class="inline-alert info" id="crStatusBanner" hidden></div>
+
+        <div class="cr-editor-grid">
+          <label class="field">
+            <span>Reply Thread Behavior</span>
+            <select id="crReplyBehaviorSelect">
+              <option value="default">Default (inherit parent if reply lacks creator)</option>
+              <option value="inherit_parent">Always Inherit Parent Post &amp; Group Thread</option>
+              <option value="standalone">Standalone Replies (split if reply names another creator)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Hashtag Extraction Strategy</span>
+            <select id="crHashtagStrategySelect">
+              <option value="first_non_generic">First Non-Generic Hashtag</option>
+              <option value="first_line_tag">Hashtag on First Line</option>
+              <option value="pre_label_tag">Hashtag Before Tags or Labels</option>
+              <option value="labeled_only">Explicit Label Only (Creator: or Author:)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Creator Regexes (one per line, capture group 1)</span>
+            <textarea id="crCreatorRegexes" rows="2" class="mono-textarea" placeholder="Creator:\s*([^\s|]+)"></textarea>
+          </label>
+          <label class="field">
+            <span>Character Regexes (one per line, optional)</span>
+            <textarea id="crCharacterRegexes" rows="2" class="mono-textarea" placeholder="(?:Subject|Character):\s*([^\s|\n]+)"></textarea>
+          </label>
+          <label class="field">
+            <span>Promo / Ad Skip Keywords (comma or newline)</span>
+            <textarea id="crPromoKeywords" rows="2" placeholder="paid promotion, advertise here"></textarea>
+          </label>
+          <label class="field">
+            <span>Caption Strip Regexes (one per line)</span>
+            <textarea id="crStripRegexes" rows="2" class="mono-textarea" placeholder="Subscribe for updates.*"></textarea>
+          </label>
+          <label class="field">
+            <span>Generic Tags to Ignore (comma/space separated)</span>
+            <input type="text" id="crGenericTags" placeholder="#travel, #photo, #video" />
+          </label>
+          <label class="field">
+            <span>Promo Skip Regexes (one per line)</span>
+            <input type="text" id="crPromoRegexes" class="mono-input" placeholder="^Limited time offer.*" />
+          </label>
+        </div>
+
+        <div class="cr-preview-header">
+          <strong>Live Python Rule Preview</strong>
+          <span class="subtitle" id="crPreviewSummary">No samples loaded yet.</span>
+        </div>
+        <div class="cr-preview-list" id="crPreviewList"></div>
+      </div>
+      <div class="modal-actions org-footer-actions">
+        <button type="button" class="btn btn-xs btn-danger" id="crDeleteRulesBtn">🗑 Clear Rules</button>
+        <div class="header-actions">
+          <button type="button" class="btn btn-ghost" id="cancelChannelRulesBtn">Cancel</button>
+          <button type="button" class="btn btn-primary" id="saveChannelRulesBtn">💾 Save Rules</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Storage & Health Inspector -->
+  <div class="modal-backdrop" id="storageHealthModal" hidden>
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="storageHealthModalTitle">
+      <div class="modal-header">
+        <h3 id="storageHealthModalTitle">🩺 Storage &amp; System Health</h3>
+        <button class="clear-btn static-x" id="closeStorageHealthModalBtn" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-form" id="storageHealthBody">
+        <div class="subtitle">Loading server storage telemetry...</div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;margin-top:12px;">
+        <button class="btn btn-secondary" id="refreshStorageHealthBtn" type="button">↻ Refresh</button>
+        <div class="header-actions">
+          <button class="btn btn-primary" id="cleanupOrphansBtn" type="button">🧹 Clean Orphaned Temps &amp; Optimize DB</button>
+          <button class="btn btn-ghost" id="cancelStorageHealthBtn" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: AI Settings -->
+  <div class="modal-backdrop" id="aiSettingsModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aiSettingsModalTitle">
+      <div class="modal-header">
+        <h3 id="aiSettingsModalTitle">⚙ AI Scraper Engine Settings</h3>
+        <button class="clear-btn static-x" id="closeAiModalBtn" type="button">✕</button>
+      </div>
+      <form id="aiSettingsForm" class="modal-form">
+        <div class="modal-two-col">
+          <label class="field">
+            <span class="field-label-row">
+              Active AI Service
+              <button type="button" class="help-tip" aria-label="Help: Active AI Service" data-help="Pick which AI reads tricky webpages for you. Click Test Connection to check your key right away before saving.">?</button>
+            </span>
+            <select id="aiProviderSelect">
+              <option value="gemini">Google Gemini (AI Studio)</option>
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="openai">OpenAI</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="ollama">Local Ollama</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label-row">
+              Model Name
+              <button type="button" class="help-tip" aria-label="Help: Model Name" data-help="Which AI model to use (default gemini-3.5-flash-lite keeps text cleanup pennies per thousand sets).">?</button>
+            </span>
+            <input type="text" id="aiModelInput" placeholder="gemini-3.5-flash-lite" />
+          </label>
+        </div>
+        <label class="field" id="aiApiKeyField">
+          <span class="field-label-row">
+            API Key (stored encrypted on server; leave blank to keep current)
+            <button type="button" class="help-tip" aria-label="Help: AI API Key" data-help="Your API key is saved encrypted on the server. Leave blank if you already saved one.">?</button>
+          </span>
+          <input type="password" id="aiApiKeyInput" placeholder="Paste API key..." autocomplete="off" />
+        </label>
+        <label class="field" id="aiOllamaUrlField" hidden>
+          <span class="field-label-row">
+            Ollama Base URL
+            <button type="button" class="help-tip" aria-label="Help: Ollama Base URL" data-help="Web address where your local Ollama app is running (usually http://127.0.0.1:11434).">?</button>
+          </span>
+          <input type="text" id="aiOllamaUrlInput" placeholder="http://127.0.0.1:11434" />
+        </label>
+        <div class="field field-checkbox" style="padding-top:4px;">
+          <input type="checkbox" id="aiVisionToggle" />
+          <label for="aiVisionToggle" class="field-label-row" style="cursor:pointer;">
+            <span>Send Page Screenshot to AI (helps on tricky visual galleries)</span>
+            <button type="button" class="help-tip" aria-label="Help: Screenshot Vision" data-help="Takes a screenshot of the webpage so the AI can visually spot photos on unusual layouts.">?</button>
+          </label>
+        </div>
+        <div id="aiTestResultBox" class="inline-alert" hidden></div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="testAiConnBtn" type="button">🧪 Test Connection</button>
+          <button class="btn btn-ghost" id="cancelAiModalBtn" type="button">Close</button>
+          <button class="btn btn-primary" type="submit">💾 Save Encrypted</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: + Add Custom Site -->
+  <div class="modal-backdrop" id="customSiteModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="customSiteModalTitle">
+      <div class="modal-header">
+        <h3 id="customSiteModalTitle">+ Add Custom Site Tab</h3>
+        <button class="clear-btn static-x" id="closeCustomModalBtn" type="button">✕</button>
+      </div>
+      <form id="customSiteForm" class="modal-form">
+        <label class="field">
+          <span>Site Display Name *</span>
+          <input type="text" id="csDisplayName" required placeholder="e.g. City Gallery" />
+        </label>
+        <label class="field">
+          <span>Base URL</span>
+          <input type="url" id="csBaseUrl" placeholder="https://example.com" />
+        </label>
+        <div class="modal-two-col">
+          <label class="field">
+            <span class="field-label-row">
+              Default Downloader Engine
+              <button type="button" class="help-tip" aria-label="Help: Custom Site Engine" data-help="Pick Gallery for image sets, Video for clips, Element Filter for custom page rules, or AI Scraper to let AI find the media automatically.">?</button>
+            </span>
+            <select id="csEngine">
+              <option value="gallery-dl">Image Galleries (Standard)</option>
+              <option value="yt-dlp">Videos &amp; Streams</option>
+              <option value="css_regex">Page Element Filter</option>
+              <option value="ai_scraper">AI Scraper (Smart)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Default Destination</span>
+            <select id="csDestination">
+              <option value="telegram">Encrypted .7z → Telegram</option>
+              <option value="local">Local Only</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-two-col">
+          <label class="field">
+            <span class="field-label-row">
+              Request Delay (sec)
+              <button type="button" class="help-tip" aria-label="Help: Request Delay" data-help="Seconds to pause between downloads so the site doesn't slow down or block you.">?</button>
+            </span>
+            <input type="number" id="csDelay" step="0.1" min="0" value="1.5" />
+          </label>
+          <label class="field">
+            <span>Icon Emoji</span>
+            <input type="text" id="csIcon" value="🌐" maxlength="6" />
+          </label>
+        </div>
+        <label class="field" id="csCssField" hidden>
+          <span class="field-label-row">
+            Page Element Rule
+            <button type="button" class="help-tip" aria-label="Help: Page Element Rule" data-help="Tell the downloader which page elements hold the photos or videos (for example: img.gallery-item, video source).">?</button>
+          </span>
+          <input type="text" id="csCss" placeholder="img.gallery-item, video source" />
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="cancelCustomModalBtn" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Create Persistent Site Tab</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Archive Thumbnail Lightbox -->
+  <div class="modal-backdrop lightbox-backdrop" id="thumbLightboxModal" hidden>
+    <div class="lightbox-card" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+      <div class="lightbox-header">
+        <div class="lightbox-title-wrap">
+          <span class="lightbox-title" id="lightboxTitle">Preview</span>
+        </div>
+        <div class="lightbox-header-actions">
+          <span class="thumb-media-badge static" id="lightboxMediaBadge" hidden></span>
+          <button class="btn btn-xs btn-secondary" id="lightboxFavBtn" type="button" hidden title="Toggle Favorite (F)">☆</button>
+          <button class="btn btn-xs btn-secondary" id="lightboxEditBtn" type="button" hidden title="Edit metadata">✎</button>
+          <a class="btn btn-xs btn-secondary" id="lightboxOrigLink" href="#" target="_blank" rel="noopener noreferrer" hidden>↗ Original Post</a>
+          <button class="clear-btn static-x" id="closeLightboxBtn" type="button" aria-label="Close preview">✕</button>
+        </div>
+      </div>
+      <div class="lightbox-stage" id="lightboxStage">
+        <button class="carousel-btn prev" id="lightboxPrevBtn" type="button" aria-label="Previous slide" hidden>‹</button>
+        <div class="lightbox-media-frame" id="lightboxMediaFrame">
+          <img id="lightboxImg" alt="Full preview" draggable="false" />
+        </div>
+        <button class="carousel-btn next" id="lightboxNextBtn" type="button" aria-label="Next slide" hidden>›</button>
+      </div>
+      <div class="viewer-tools">
+        <span class="carousel-counter" id="lightboxCounter" aria-live="polite" hidden>1 / 1</span>
+        <div class="lightbox-zoom-controls" aria-label="Zoom controls">
+          <button class="btn btn-xs" id="lightboxZoomOutBtn" type="button" title="Zoom out">−</button>
+          <button class="btn btn-xs" id="lightboxZoomResetBtn" type="button" title="Reset zoom">100%</button>
+          <button class="btn btn-xs" id="lightboxZoomInBtn" type="button" title="Zoom in">+</button>
+        </div>
+        <button type="button" class="btn btn-xs" aria-controls="lightboxFilmstrip" aria-pressed="true" id="filmstripToggle">Filmstrip</button>
+      </div>
+      <div class="lightbox-scrub-row" id="lightboxScrubRow" hidden>
+        <input type="range" id="lightboxScrub" class="carousel-scrub" min="1" max="1" value="1" aria-label="Jump to preview slide" />
+      </div>
+      <div class="lightbox-filmstrip" id="lightboxFilmstrip" hidden aria-label="Slide filmstrip"></div>
+    </div>
+  </div>
+
+  <!-- Second Backup Channel (Mirror) Modal -->
+  <div class="modal-backdrop" id="mirrorSettingsModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mirrorSettingsModalTitle">
+      <div class="modal-header">
+        <h3 id="mirrorSettingsModalTitle">🪞 Second Backup Channel (Mirror)</h3>
+        <button class="clear-btn static-x" id="closeMirrorModalBtn" type="button">✕</button>
+      </div>
+      <form class="modal-form" id="mirrorSettingsForm">
+        <p class="subtitle">
+          Automatically forward newly uploaded <code>.7z</code> volumes server-side (with sender name hidden) to a second private Telegram channel, and fall back to it automatically if primary downloads fail.
+        </p>
+        <div class="badge" id="mirrorCoverageReadout">Mirrored: 0 / 0 volumes</div>
+        <label class="field field-checkbox" style="padding-top:6px;">
+          <input type="checkbox" id="mirrorEnabledToggle" />
+          <span>Mirror uploads to second channel</span>
+        </label>
+        <label class="field">
+          <span class="field-label-row">
+            Mirror Channel ID / @username
+            <button type="button" class="help-tip" aria-label="Help: Mirror Channel" data-help="Enter a private Telegram channel ID like -1001234567890 or a @username where your logged-in Telegram account can post messages.">?</button>
+          </span>
+          <input type="text" id="mirrorChannelIdInput" placeholder="-1001234567890 or @my_mirror_channel" />
+          <span class="field-help">Cannot match the primary backup channel. Forwarding is non-blocking so primary backups never fail if the mirror temporarily rate-limits.</span>
+        </label>
+        <div class="badge" id="mirrorTestResultBox" hidden style="white-space:normal;"></div>
+        <div class="modal-actions" style="flex-wrap:wrap;justify-content:space-between;">
+          <button class="btn btn-secondary" id="mirrorBackfillModalBtn" type="button">🪞 Mirror Existing Archives</button>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="cancelMirrorModalBtn" type="button">Cancel</button>
+            <button class="btn btn-primary" id="saveTestMirrorBtn" type="submit">🧪 Save &amp; Test</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="helpPopover" class="help-popover" role="tooltip" hidden></div>
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <dialog id="themeDialog" aria-labelledby="themeHeading">
+    <form method="dialog">
+      <h2 id="themeHeading">Color theme</h2>
+      <button type="submit" class="btn btn-icon-only" aria-label="Close theme chooser">✕</button>
+    </form>
+    <p>Applies to Studio and Classic on this browser.</p>
+    <div id="themeChoices" role="radiogroup" aria-labelledby="themeHeading"></div>
+  </dialog>
+
+  <script src="/static/app.js" defer></script>
+  <script src="/static/reading.js" defer></script>
+</body>
+</html>
